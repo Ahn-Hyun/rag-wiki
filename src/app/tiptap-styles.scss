@@ -1,0 +1,29 @@
+@import "@/styles/_variables.scss";
+@import "@/styles/_keyframe-animations.scss";
+
+/* UI primitives */
+@import "@/components/tiptap-ui-primitive/button/button.scss";
+@import "@/components/tiptap-ui-primitive/badge/badge.scss";
+@import "@/components/tiptap-ui-primitive/dropdown-menu/dropdown-menu.scss";
+@import "@/components/tiptap-ui-primitive/card/card.scss";
+@import "@/components/tiptap-ui-primitive/input/input.scss";
+@import "@/components/tiptap-ui-primitive/label/label.scss";
+@import "@/components/tiptap-ui-primitive/popover/popover.scss";
+@import "@/components/tiptap-ui-primitive/separator/separator.scss";
+@import "@/components/tiptap-ui-primitive/toolbar/toolbar.scss";
+@import "@/components/tiptap-ui-primitive/tooltip/tooltip.scss";
+
+/* Nodes */
+@import "@/components/tiptap-node/heading-node/heading-node.scss";
+@import "@/components/tiptap-node/paragraph-node/paragraph-node.scss";
+@import "@/components/tiptap-node/blockquote-node/blockquote-node.scss";
+@import "@/components/tiptap-node/list-node/list-node.scss";
+@import "@/components/tiptap-node/code-block-node/code-block-node.scss";
+@import "@/components/tiptap-node/image-node/image-node.scss";
+@import "@/components/tiptap-node/image-upload-node/image-upload-node.scss";
+@import "@/components/tiptap-node/horizontal-rule-node/horizontal-rule-node.scss";
+@import "@/components/tiptap-node/mathematics-node/mathematics-node.scss";
+
+/* UI pieces */
+@import "@/components/tiptap-ui/color-highlight-button/color-highlight-button.scss";
+

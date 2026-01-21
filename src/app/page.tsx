@@ -2,14 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { JSONContent } from "@tiptap/core";
-import { EditorContent, useEditor } from "@tiptap/react";
-import Placeholder from "@tiptap/extension-placeholder";
-import StarterKit from "@tiptap/starter-kit";
 
-import { BlockIdExtension } from "@/lib/tiptap/block-id-extension";
 import { extractBlocksFromDoc } from "@/lib/wiki/serialize";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { User } from "@supabase/supabase-js";
+import { NotionLikeEditor } from "@/components/notion-like-editor";
 
 type WikiItem = {
   id: string;
@@ -60,6 +57,11 @@ export default function Home() {
   const [authMode, setAuthMode] = useState<"login" | "signup">("login");
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
+  const [draftDoc, setDraftDoc] = useState<JSONContent>(initialDoc);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [createTitle, setCreateTitle] = useState("");
+  const [createDesc, setCreateDesc] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
 
   // Auth 세션 확인
   useEffect(() => {
@@ -109,27 +111,13 @@ export default function Home() {
     [wikis, selectedId],
   );
 
-  const editor = useEditor({
-    immediatelyRender: false,
-    editable: mode === "edit",
-    extensions: [
-      StarterKit.configure({ history: false }),
-      Placeholder.configure({
-        placeholder: mode === "edit" ? "여기에 위키 내용을 작성하세요…" : "",
-      }),
-      BlockIdExtension,
-    ],
-    autofocus: "end",
-    content: selectedWiki?.doc ?? wikis[0]?.doc,
-  });
-
-  // 선택된 위키가 바뀔 때 콘텐츠를 반영
   useEffect(() => {
-    if (editor && selectedWiki) {
-      editor.commands.setContent(selectedWiki.doc);
-      editor.setEditable(mode === "edit");
+    if (selectedWiki) {
+      setDraftDoc(selectedWiki.doc);
+    } else {
+      setDraftDoc(initialDoc);
     }
-  }, [editor, selectedWiki, mode]);
+  }, [selectedWiki]);
 
   const gridTemplate = useMemo(
     () => ({ gridTemplateColumns: `repeat(${gridSize}, minmax(0, 1fr))` }),
@@ -141,55 +129,60 @@ export default function Home() {
       setNotice("로그인 후 생성할 수 있습니다.");
       return;
     }
-    const title = prompt("새 위키 제목을 입력하세요", "새 위키");
-    if (!title) return;
-    const description = prompt("설명을 입력하세요", "간단한 설명");
+    setCreateTitle("");
+    setCreateDesc("");
+    setCreateError(null);
+    setShowCreateModal(true);
+  };
 
+  const submitCreateWiki = async () => {
+    if (!createTitle.trim()) {
+      setCreateError("제목을 입력하세요.");
+      return;
+    }
     const newWiki: WikiItem = {
       id: makeId(),
-      title,
-      description: description ?? "",
+      title: createTitle.trim(),
+      description: createDesc.trim(),
       updatedAt: new Date().toISOString().slice(0, 10),
       blocksCount: 1,
       doc: initialDoc,
     };
 
-    const createWiki = async () => {
-      try {
-        const res = await fetch("/api/wikis", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: newWiki.title,
-            description: newWiki.description,
-            doc: newWiki.doc,
-          }),
-        });
-        if (!res.ok) {
-          const text = await res.text();
-          throw new Error(text);
-        }
-        const json = await res.json();
-        const id = json.id ?? newWiki.id;
-        setWikis((prev) => [...prev, { ...newWiki, id }]);
-        setSelectedId(id);
-        setMode("edit");
-        setNotice("Supabase에 새 위키가 생성되었습니다.");
-      } catch (err) {
-        console.warn("Supabase 생성 실패, 로컬로만 생성", err);
-        setWikis((prev) => [...prev, newWiki]);
-        setSelectedId(newWiki.id);
-        setMode("edit");
-        setNotice("Supabase 생성 실패: 로컬 상태에만 추가되었습니다.");
+    try {
+      const res = await fetch("/api/wikis", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newWiki.title,
+          description: newWiki.description,
+          doc: newWiki.doc,
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text);
       }
-    };
-
-    void createWiki();
+      const json = await res.json();
+      const id = json.id ?? newWiki.id;
+      setWikis((prev) => [...prev, { ...newWiki, id }]);
+      setSelectedId(id);
+      setMode("edit");
+      setNotice("Supabase에 새 위키가 생성되었습니다.");
+    } catch (err) {
+      console.warn("Supabase 생성 실패, 로컬로만 생성", err);
+      setWikis((prev) => [...prev, newWiki]);
+      setSelectedId(newWiki.id);
+      setMode("edit");
+      setNotice("Supabase 생성 실패: 로컬 상태에만 추가되었습니다.");
+    } finally {
+      setShowCreateModal(false);
+    }
   };
 
   const handleSave = async () => {
-    if (!editor || !selectedWiki) return;
-    const updatedDoc = editor.getJSON();
+    if (!selectedWiki) return;
+    const updatedDoc = draftDoc;
     const updatedBlocksCount = extractBlocksFromDoc(updatedDoc).length || (updatedDoc.content ?? []).length;
 
     // API 연동 시도
@@ -390,6 +383,73 @@ export default function Home() {
               </button>
             ))}
           </section>
+
+          {showCreateModal && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4">
+              <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900 text-white shadow-2xl">
+                <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+                  <div>
+                    <p className="text-sm text-emerald-300">새 위키 생성</p>
+                    <h2 className="text-xl font-semibold">Add Wiki</h2>
+                  </div>
+                  <button
+                    onClick={() => setShowCreateModal(false)}
+                    className="rounded-md px-2 py-1 text-sm text-slate-300 hover:bg-white/10"
+                    aria-label="Close modal"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <form
+                  className="flex flex-col gap-4 px-5 py-5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void submitCreateWiki();
+                  }}
+                >
+                  <label className="flex flex-col gap-2 text-sm">
+                    <span className="text-slate-200">제목</span>
+                    <input
+                      autoFocus
+                      value={createTitle}
+                      onChange={(e) => setCreateTitle(e.target.value)}
+                      className="rounded-md border border-white/20 bg-slate-800 px-3 py-2 text-white focus:border-emerald-400 focus:outline-none"
+                      placeholder="예: 제품 개요"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-2 text-sm">
+                    <span className="text-slate-200">설명</span>
+                    <textarea
+                      value={createDesc}
+                      onChange={(e) => setCreateDesc(e.target.value)}
+                      className="min-h-[96px] rounded-md border border-white/20 bg-slate-800 px-3 py-2 text-white focus:border-emerald-400 focus:outline-none"
+                      placeholder="간단한 설명을 적어주세요"
+                    />
+                  </label>
+                  {createError && (
+                    <p className="text-sm text-amber-300" role="alert">
+                      {createError}
+                    </p>
+                  )}
+                  <div className="flex justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateModal(false)}
+                      className="rounded-md border border-white/20 px-4 py-2 text-sm text-slate-200 hover:bg-white/10"
+                    >
+                      취소
+                    </button>
+                    <button
+                      type="submit"
+                      className="rounded-md bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-900 shadow hover:bg-emerald-400"
+                    >
+                      생성
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -437,9 +497,10 @@ export default function Home() {
           <div className="border-b border-white/10 px-4 py-3 text-sm uppercase tracking-wide text-slate-300">
             {mode === "view" ? "뷰어" : "편집 모드"}
           </div>
-          <EditorContent
-            editor={editor}
-            className="prose prose-invert max-w-none px-4 py-6"
+          <NotionLikeEditor
+            content={draftDoc}
+            editable={mode === "edit"}
+            onUpdate={setDraftDoc}
           />
         </section>
       </div>
